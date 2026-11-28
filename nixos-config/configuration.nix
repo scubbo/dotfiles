@@ -171,6 +171,7 @@
     gnomeExtensions.xremap
     kubectl
     llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.opencode2
+    ssm-session-manager-plugin
     wl-clipboard
     xremap.gnome
     zsh
