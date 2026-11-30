@@ -2,7 +2,7 @@
 # your system. Help is available in the configuration.nix(5) man page, on
 # https://search.nixos.org/options and in the NixOS manual (`nixos-help`).
 
-{ config, pkgs, llm-agents, ... }:
+{ config, pkgs, llm-agents, nixpkgs-bridge, ... }:
 
 {
   nix.settings.experimental-features = [
@@ -147,6 +147,7 @@
     packages = with pkgs; [
       dropbox
       obsidian
+      nixpkgs-bridge.legacyPackages.${pkgs.stdenv.hostPlatform.system}.protonmail-bridge-gui
       signal-desktop
       thunderbird
       vim-full
