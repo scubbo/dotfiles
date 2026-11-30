@@ -148,6 +148,7 @@
       dropbox
       obsidian
       signal-desktop
+      thunderbird
       vim-full
     ];
   };
