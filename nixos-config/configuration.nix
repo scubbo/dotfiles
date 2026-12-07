@@ -175,6 +175,7 @@
     kubectl
     llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.opencode2
     ssm-session-manager-plugin
+    unzip
     wl-clipboard
     xremap.gnome
     zsh
