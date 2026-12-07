@@ -2,7 +2,7 @@
 # your system. Help is available in the configuration.nix(5) man page, on
 # https://search.nixos.org/options and in the NixOS manual (`nixos-help`).
 
-{ config, pkgs, llm-agents, ... }:
+{ config, pkgs, llm-agents, nixpkgs-bridge, ... }:
 
 {
   nix.settings.experimental-features = [
@@ -70,6 +70,7 @@
 
   # Enable CUPS to print documents.
   services.printing.enable = true;
+  services.avahi.nssmdns4 = true;
 
   # Enable sound with pipewire.
   services.pulseaudio.enable = false;
@@ -147,7 +148,9 @@
     packages = with pkgs; [
       dropbox
       obsidian
+      nixpkgs-bridge.legacyPackages.${pkgs.stdenv.hostPlatform.system}.protonmail-bridge-gui
       signal-desktop
+      thunderbird
       vim-full
     ];
   };
@@ -164,12 +167,14 @@
   # List packages installed in system profile.
   # You can use https://search.nixos.org/ to find more packages (and options).
   environment.systemPackages = with pkgs; [
+    awscli2
     fzf
     git
     gnomeExtensions.appindicator
     gnomeExtensions.xremap
     kubectl
     llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.opencode2
+    ssm-session-manager-plugin
     wl-clipboard
     xremap.gnome
     zsh
