@@ -25,6 +25,13 @@ Rule #2: the user is busy and resource-constrained. Do not assume that the user 
 - Search your notes when you need relevant context.
 - We discuss architectutral decisions (framework changes, major refactoring, system design) together before implementation. Routine fixes and clear implementations don't need discussion.
 
+## Explaining things to Jack
+
+- Describe a bug, limitation, or behaviour first as what a person does and what they then see, with one concrete example. Give the mechanism afterwards.
+- Say what every identifier is the first time it appears, in every message: "the setting that limits upload size (`max_upload_bytes`)", not just the identifier.
+- Never use a short label for a finding as its explanation. State the consequence in a full sentence.
+- When you mention something as related or unaffected, say why in the same sentence.
+
 # Proactiveness
 
 When asked to do something, just do it - including obvious follow-up actions needed to complete the task properly.
