@@ -2,7 +2,7 @@
 # your system. Help is available in the configuration.nix(5) man page, on
 # https://search.nixos.org/options and in the NixOS manual (`nixos-help`).
 
-{ config, pkgs, llm-agents, nixpkgs-bridge, ... }:
+{ config, pkgs, llm-agents, mddog, nixpkgs-bridge, ... }:
 
 {
   nix.settings.experimental-features = [
@@ -174,6 +174,7 @@
     gnomeExtensions.xremap
     kubectl
     llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.opencode2
+    mddog.packages.${pkgs.stdenv.hostPlatform.system}.default
     ssm-session-manager-plugin
     unzip
     wl-clipboard
