@@ -178,6 +178,7 @@
     mddog.packages.${pkgs.stdenv.hostPlatform.system}.default
     ssm-session-manager-plugin
     unzip
+    vault
     wl-clipboard
     xremap.gnome
     zsh
