@@ -58,6 +58,18 @@ class WorktreeTests(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return result
 
+    def push_upstream_commit(self, branch, filename, content):
+        """Publishes a commit to origin from a second clone, so self.repo falls behind."""
+        seed = self.root / "seed"
+        self.git("clone", str(self.remote), str(seed))
+        self.git("config", "user.email", "test@example.invalid", cwd=seed)
+        self.git("config", "user.name", "Rex Test", cwd=seed)
+        self.git("switch", "-C", branch, cwd=seed)
+        (seed / filename).write_text(content)
+        self.git("add", ".", cwd=seed)
+        self.git("commit", "-m", "upstream update", cwd=seed)
+        self.git("push", "origin", branch, cwd=seed)
+
     def worktree(self, branch):
         return self.wt_root / self.repo.name / branch
 
@@ -77,14 +89,7 @@ class WorktreeTests(unittest.TestCase):
         self.assertIn("result=success", self.log.read_text())
 
     def test_fetches_latest_default_without_changing_dirty_parent(self):
-        seed = self.root / "seed"
-        self.git("clone", str(self.remote), str(seed))
-        self.git("config", "user.email", "test@example.invalid", cwd=seed)
-        self.git("config", "user.name", "Rex Test", cwd=seed)
-        (seed / "remote.txt").write_text("new upstream content\n")
-        self.git("add", ".", cwd=seed)
-        self.git("commit", "-m", "upstream update", cwd=seed)
-        self.git("push", cwd=seed)
+        self.push_upstream_commit("main", "remote.txt", "new upstream content\n")
         self.git("switch", "-c", "parent-topic", cwd=self.repo)
         parent_head = self.git("rev-parse", "HEAD", cwd=self.repo)
         (self.repo / "file.txt").write_text("uncommitted user change\n")
@@ -161,15 +166,45 @@ class WorktreeTests(unittest.TestCase):
         self.assertFalse(self.tab_calls())
         self.assertFalse(self.wt_root.exists())
 
+    def test_default_branch_record_naming_a_deleted_branch_is_refreshed(self):
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master",
+                 cwd=self.repo)
+        self.run_helper("topic\n")
+        self.assertTrue((self.worktree("topic") / ".git").is_file())
+        self.assertEqual(self.git("symbolic-ref", "--short", "refs/remotes/origin/HEAD",
+                                  cwd=self.repo), "origin/main")
+
+    def test_branches_from_origins_current_default_after_it_changes(self):
+        self.push_upstream_commit("trunk", "trunk.txt", "only on trunk\n")
+        self.git("symbolic-ref", "HEAD", "refs/heads/trunk", cwd=self.remote)
+        self.git("fetch", "origin", cwd=self.repo)
+        self.run_helper("topic\n")
+        self.assertEqual((self.worktree("topic") / "trunk.txt").read_text(), "only on trunk\n")
+
+    def test_missing_default_branch_record_is_restored(self):
+        self.git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD", cwd=self.repo)
+        self.run_helper("topic\n")
+        self.assertTrue((self.worktree("topic") / ".git").is_file())
+
     def test_missing_default_branch_fails_without_worktree(self):
         self.git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD", cwd=self.repo)
+        self.git("symbolic-ref", "HEAD", "refs/heads/unborn", cwd=self.remote)
+        result = self.run_helper("topic\n", expected=1)
+        self.assertIn("Could not determine origin's default branch", result.stderr)
+        self.assertFalse(self.worktree("topic").exists())
+        self.assertFalse(self.tab_calls())
+
+    def test_unreachable_origin_does_not_create_branch_or_tab(self):
+        self.git("remote", "set-url", "origin", str(self.root / "missing.git"), cwd=self.repo)
         result = self.run_helper("topic\n", expected=1)
         self.assertIn("Could not determine origin's default branch", result.stderr)
         self.assertFalse(self.worktree("topic").exists())
         self.assertFalse(self.tab_calls())
 
     def test_fetch_failure_does_not_create_branch_or_tab(self):
-        self.git("remote", "set-url", "origin", str(self.root / "missing.git"), cwd=self.repo)
+        self.push_upstream_commit("main", "remote.txt", "new upstream content\n")
+        # A ref lock held by another Git process fails the fetch while origin stays reachable.
+        (self.repo / ".git/refs/remotes/origin/main.lock").touch()
         result = self.run_helper("topic\n", expected=1)
         self.assertIn("Could not fetch", result.stderr)
         self.assertFalse(self.worktree("topic").exists())

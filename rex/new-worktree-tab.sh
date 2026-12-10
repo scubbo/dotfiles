@@ -103,6 +103,9 @@ if [ -e "$dir" ] || [ -L "$dir" ]; then
     [ "$existing_branch" = "$branch" ] ||
     die "Worktree path belongs to another checkout or branch ($dir)."
 else
+  # origin/HEAD is a local cache; it goes stale when origin's default branch changes.
+  run refresh-default git -C "$repo" remote set-head origin --auto ||
+    die "Could not determine origin's default branch."
   default_branch=$(git -C "$repo" symbolic-ref --quiet --short refs/remotes/origin/HEAD) ||
     die "Could not determine origin's default branch."
   default_branch=${default_branch#origin/}
