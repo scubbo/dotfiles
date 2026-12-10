@@ -21,11 +21,18 @@ for profile in zshrc-local-linux zshrc-local-mactop zshrc-local-pi zshrc-work-ma
     expected=personal
   fi
   output=$(HOME="$test_home" EXPECTED_ROLE="$expected" zsh -f -i -c '
+    unset __VERCEL_FF_DPOP
     source "$HOME/.zshrc"
     (( ! ${+DOTFILES_USE_SOCKET_FIREWALL} )) || {
       print -u2 -- "Expected the shell configuration flag to be removed after startup"
       exit 1
     }
+    if [[ "$EXPECTED_ROLE" == work ]]; then
+      [[ "${__VERCEL_FF_DPOP-}" == 1 ]] || {
+        print -u2 -- "Expected the work shell to turn on device-bound login for the Vercel CLI"
+        exit 1
+      }
+    fi
     for command_name in npm pnpm bun; do
       if [[ "$EXPECTED_ROLE" == work ]]; then
         [[ "${aliases[$command_name]-}" == "sfw $command_name" ]] || {
