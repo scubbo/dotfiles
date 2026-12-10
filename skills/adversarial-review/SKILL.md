@@ -7,11 +7,11 @@ Do _not_ trigger this skill automatically - it should only ever be invoked delib
 
 # Adversarial review
 
-This skill takes a PR as input, in the form of a GitHub url, or the short-form `<owner>/<name>#<number>`.
+This skill takes a PR as input, in the form of a GitHub url, or the short-form `<owner>/<name>#<number>`. When the PR has been reviewed with this skill before, the review covers only the changes made since that review, unless the user asks for a full review.
 
-You are the lead. You prepare a checkout of the PR, start six sub-agents (the reviewers) with the prompts in this file, wait for them, check what they report, and give the user one report.
+You are the lead. You prepare a checkout of the PR, start six sub-agents (the reviewers) with the prompts in this file, wait for them, check what they report, give the user one report, and record the reviewed commit in the PR description.
 
-The review is read-only. Neither you nor the reviewers change the PR, its branch, or the user's working files. Do not fix anything and do not post to GitHub unless the user asks for that after reading the report.
+The review is read-only. Neither you nor the reviewers change the PR, its branch, or the user's working files. Do not fix anything and do not post to GitHub unless the user asks for that after reading the report. The one exception is the review marker that you write into the PR description when the review is complete (section 5).
 
 ## 1. Prepare
 
@@ -20,19 +20,37 @@ The review is read-only. Neither you nor the reviewers change the PR, its branch
    gh pr view {NUMBER} --repo {OWNER}/{NAME} --json url,title,body,author,state,baseRefName,headRefOid,files
    ```
    The head commit (`{HEAD_SHA}`) is `headRefOid`. The base branch (`{BASE}`) is `baseRefName`.
-2. Check out the head commit in a separate worktree, so that the reviewers never read or touch the user's working files. Run this in a local clone of the repository. If there is none, make one in a temporary directory with `gh repo clone {OWNER}/{NAME}`.
+2. Find the commit of the last review. Section 5 records it in the PR description as a review marker, an HTML comment that GitHub does not show:
+   ```
+   gh pr view {NUMBER} --repo {OWNER}/{NAME} --json body --jq .body | sed -n 's/^<!-- adversarial-review: reviewed-at \([0-9a-f]\{40\}\) -->.*/\1/p'
+   ```
+   The output is the commit of the last review (`{LAST_REVIEWED_SHA}`), or nothing if the PR has no marker. Then decide what this review covers:
+   - If the user asked for a full review, or the PR has no marker, do a full review: it covers the whole PR.
+   - Otherwise, if `{LAST_REVIEWED_SHA}` is `{HEAD_SHA}`, stop here. Tell the user that the PR has not changed since the last review at `{HEAD_SHA}`, and that they can ask for a full review. Do not start reviewers and do not change the marker.
+   - Otherwise, do an incremental review: it covers only the changes made since `{LAST_REVIEWED_SHA}`.
+3. Check out the head commit in a separate worktree, so that the reviewers never read or touch the user's working files. Run this in a local clone of the repository. If there is none, make one in a temporary directory with `gh repo clone {OWNER}/{NAME}`.
    ```
    git fetch origin {BASE} pull/{NUMBER}/head
    git merge-base origin/{BASE} {HEAD_SHA}
    git worktree add --detach "$(mktemp -d)/pr-{NUMBER}" {HEAD_SHA}
    ```
    The output of the second command is the merge base (`{MERGE_BASE}`): the commit where the PR's branch left the base branch. The path given to the third command is the checkout (`{CHECKOUT}`). Confirm that `git -C {CHECKOUT} rev-parse HEAD` prints `{HEAD_SHA}`.
-3. The worktree has no installed dependencies. If the repository's convention files give an install command, run it in the worktree now, so that the reviewers can run tests and scripts.
-4. Write down the values for the prompts:
-   - `{MAIN_FILES}`: the changed files that carry the change, largest change first, without tests and generated files. List at most ten.
+4. For an incremental review, confirm that the PR's branch still contains the commit of the last review:
+   ```
+   git merge-base --is-ancestor {LAST_REVIEWED_SHA} {HEAD_SHA}
+   ```
+   If the command does not exit with code 0, the branch was rebased or replaced after the last review, and the changes since then cannot be told apart from the rest. Do a full review instead, and say so in the report.
+5. The worktree has no installed dependencies. If the repository's convention files give an install command, run it in the worktree now, so that the reviewers can run tests and scripts.
+6. Write down the values for the prompts:
+   - `{REVIEW_BASE}`: the commit that the reviewers compare the head commit with. It is `{MERGE_BASE}` in a full review and `{LAST_REVIEWED_SHA}` in an incremental review.
+   - `{SCOPE}`: in a full review, `the whole PR.` In an incremental review, with the values filled in:
+     ```
+     only the changes made since an earlier review of this PR, which covered it up to {REVIEW_BASE}. Report a problem only if these changes add it or cause it. For context, the whole PR is `git -C {CHECKOUT} diff {MERGE_BASE} {HEAD_SHA}`. If the diff below changes a file that the whole PR does not change, that change came from a merge of the base branch; it is not part of the PR.
+     ```
+   - `{MAIN_FILES}`: the files changed between `{REVIEW_BASE}` and `{HEAD_SHA}` that carry the change, largest change first, without tests and generated files. List at most ten. In an incremental review, leave out the files that `git -C {CHECKOUT} diff --name-only {MERGE_BASE} {HEAD_SHA}` does not list.
    - `{CONVENTION_FILES}`: the files that state the repository's rules, such as `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, and lint configuration, at the repository root and in the directories of the changed files.
-   - `{CLAIMS}`: three to six sentences, taken from the PR title and description, on what the change does and for whom. Leave out why the author believes the change is correct, how it was tested, and where you expect problems. If the description says little, say so; do not fill the gap from the diff.
-5. Decide whether this session wrote or changed the PR. If it did, write `{CLAIMS}` from the words of the PR description only, not from what you remember, and state it in the report (section 4).
+   - `{CLAIMS}`: three to six sentences, taken from the PR title and description, on what the change does and for whom. Leave out why the author believes the change is correct, how it was tested, and where you expect problems. If the description says little, say so; do not fill the gap from the diff. In an incremental review, write the claims about the changes since `{REVIEW_BASE}`, and take them also from the commit messages (`git -C {CHECKOUT} log {REVIEW_BASE}..{HEAD_SHA}`).
+7. Decide whether this session wrote or changed the PR. If it did, write `{CLAIMS}` only from the words of the sources named above, not from what you remember, and state it in the report (section 4).
 
 ## 2. Start the reviewers
 
@@ -66,7 +84,8 @@ Standing rules:
 ## Where to look
 - PR: {OWNER}/{NAME}#{NUMBER}. Read its description with `gh pr view {NUMBER} --repo {OWNER}/{NAME} --json title,body`.
 - Checkout: `{CHECKOUT}`, at the head commit `{HEAD_SHA}`.
-- Diff: `git -C {CHECKOUT} diff {MERGE_BASE} {HEAD_SHA}`. To read a file as it was before the change: `git -C {CHECKOUT} show {MERGE_BASE}:<path>`.
+- Scope of this review: {SCOPE}
+- Diff: `git -C {CHECKOUT} diff {REVIEW_BASE} {HEAD_SHA}`. To read a file as it was before the change: `git -C {CHECKOUT} show {REVIEW_BASE}:<path>`.
 - Main files: {MAIN_FILES}
 - Repository rules: {CONVENTION_FILES}
 
@@ -143,7 +162,7 @@ Read the changed code and the code around it (callers, tests, sibling files), no
 
 `{QUESTIONS}`:
 1. List every input and state that the changed code distinguishes: parameters, flags, configuration and environment values, missing, empty and malformed values, error paths, and order of operations.
-2. For every combination of these, find the behaviour at `{MERGE_BASE}` and at `{HEAD_SHA}`: return value, side effects, errors, status codes, logs. Where the code can run on its own, copy both versions into your temporary directory, run both on every combination, and compare the results. Otherwise compare by reading, and say so.
+2. For every combination of these, find the behaviour at `{REVIEW_BASE}` and at `{HEAD_SHA}`: return value, side effects, errors, status codes, logs. Where the code can run on its own, copy both versions into your temporary directory, run both on every combination, and compare the results. Otherwise compare by reading, and say so.
 3. Report every difference, and for each one say whether the PR description mentions it. A difference that the description does not mention is a finding, even when it looks like an improvement.
 4. Search the repository for the callers of each changed function and the users of each changed output. Which of them depend on the earlier behaviour, including defaults, error types, ordering, and timing?
 5. Does the PR remove or weaken a test assertion about the earlier behaviour?
@@ -182,7 +201,7 @@ Reviewer reports are claims. Before you report:
 1. **Verify.** For every `blocker` and `medium` finding, open the file and line in `{CHECKOUT}` and confirm the scenario yourself. Run the reviewer's command again where that is quick. Drop a finding that the code does not support. Label a finding that you could not confirm as unverified.
 2. **Remove duplicates.** Merge findings that describe the same problem. Keep the names of all reviewers that reached it; say when several reached it independently.
 3. **Report** in this order:
-   1. One line each: the PR; the head commit reviewed and the merge base; whether the PR has moved on since; whether every check had finished when the bots and CI reviewer last looked; any focus that was not covered. If this session wrote or changed the PR, say so here, plainly.
+   1. One line each: the PR; the head commit reviewed and the merge base; whether the review was full or incremental, and for an incremental review the commit of the last review (`{LAST_REVIEWED_SHA}`) and that the changes before it were not reviewed again; if the PR had a review marker but the review was full, the reason; whether the PR has moved on since; whether every check had finished when the bots and CI reviewer last looked; any focus that was not covered. If this session wrote or changed the PR, say so here, plainly.
    2. Blockers.
    3. Medium findings.
    4. Minor findings: at most five, and the count of the rest.
@@ -194,6 +213,28 @@ Reviewer reports are claims. Before you report:
    For each finding give the file and line, the scenario as what someone does and what happens next, the evidence, the suggested fix, which reviewers found it, and whether you verified it.
 4. Remove the worktree: `git worktree remove {CHECKOUT}`. Add `--force` if the install in section 1 left untracked files in it.
 
-## 5. Advise on this skill
+## 5. Record the reviewed commit
+
+When you have given the report, write `{HEAD_SHA}` into the PR description as the review marker, so that the next review can start from it (section 1). The marker is one line, an HTML comment that GitHub does not show. This is the only change you make to the PR. Run these lines as one command; they replace the marker if the description has one, add it at the end if not, and leave the rest of the description as it is:
+
+```
+marker_start='<!-- adversarial-review: reviewed-at '
+marker="${marker_start}{HEAD_SHA} -->"
+body="$(gh pr view {NUMBER} --repo {OWNER}/{NAME} --json body --jq .body)" && {
+  body_file="$(mktemp)"
+  if printf '%s\n' "$body" | grep -q "^$marker_start"; then
+    printf '%s\n' "$body" | sed "s/^$marker_start.*/$marker/" > "$body_file"
+  else
+    printf '%s\n\n%s\n' "$body" "$marker" > "$body_file"
+  fi
+  gh pr edit {NUMBER} --repo {OWNER}/{NAME} --body-file "$body_file"
+}
+```
+
+- Record the commit that was reviewed, `{HEAD_SHA}`, also when the PR has a newer head commit. The next review then covers the newer commits.
+- Do not write the marker if a focus was not covered. The next review would leave out changes that no reviewer for that focus has read. Tell the user that the marker was not written and why.
+- If the command fails, for example because you may not edit the PR, tell the user that the marker was not written and that the next review will cover the same changes again.
+
+## 6. Advise on this skill
 
 End by telling the user how to change this skill to get a better result next time. Base it on this run: what you had to decide that this file did not tell you, which questions found nothing or found the same thing twice, which findings came from outside every focus, and which instructions did not fit this PR.
