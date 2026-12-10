@@ -29,10 +29,19 @@ on_exit() {
   log "result=$outcome session_id=${session_id:-} repo=${repo:-} branch=${branch:-} exit_code=$status dir=${dir:-}"
 }
 trap on_exit EXIT
+
+# Closing the popup ends the helper with a signal: the user cancelling, not a failure.
+on_signal() {
+  outcome=cancelled
+  exit 0
+}
+trap on_signal HUP INT TERM
 log "result=started"
 
 die() {
   log "error=$*"
+  # Closing the popup on an error message leaves the failure standing.
+  trap 'exit 1' HUP INT TERM
   printf '\n%s\nSee %s for details.\n' "$*" "$LOG" >&2
   if [ -t 0 ]; then
     printf 'Press any key to close… '

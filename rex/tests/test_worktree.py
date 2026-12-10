@@ -2,6 +2,8 @@
 import json
 import os
 from pathlib import Path
+import pty
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -117,6 +119,46 @@ class WorktreeTests(unittest.TestCase):
             self.run_helper(topic)
         self.assertFalse(self.tab_calls())
         self.assertIn("result=cancelled", self.log.read_text())
+
+    def test_signal_while_waiting_at_a_prompt_cancels(self):
+        # Closing the popup ends the helper with a signal instead of an answer.
+        for sent in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            with self.subTest(sent.name):
+                with subprocess.Popen(["bash", str(HELPER), "session:test", str(self.repo)],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, env=self.env, text=True) as helper:
+                    self.assertIn("Repo:", helper.stdout.readline())
+                    helper.send_signal(sent)
+                    # stdin stays open until the helper exits: closing it would cancel by itself.
+                    self.assertEqual(helper.wait(timeout=10), 0)
+                self.assertIn("result=cancelled", self.log.read_text().splitlines()[-1])
+        self.assertFalse(self.tab_calls())
+        self.assertFalse(self.wt_root.exists())
+
+    def test_signal_after_an_error_still_reports_failure(self):
+        # On a terminal the helper keeps its error on screen until a key is pressed.
+        controller, terminal = pty.openpty()
+        self.addCleanup(os.close, controller)
+        with subprocess.Popen(["bash", str(HELPER), "session:test", str(self.repo)],
+                              stdin=terminal, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, env=self.env, text=True) as helper:
+            try:
+                os.close(terminal)
+                os.write(controller, b"!!!\n")
+                shown = ""
+                while "Press any key" not in shown:
+                    character = helper.stdout.read(1)
+                    self.assertTrue(character, "helper exited before waiting for a key")
+                    shown += character
+                # Bash waits for the echoed topic to be read before it changes terminal settings.
+                os.read(controller, 1024)
+                helper.send_signal(signal.SIGHUP)
+                self.assertEqual(helper.wait(timeout=10), 1)
+            finally:
+                helper.kill()
+        log_lines = self.log.read_text().splitlines()
+        self.assertIn("error=Topic has no characters usable in a branch name.", log_lines[-2])
+        self.assertIn("result=failure", log_lines[-1])
 
     def test_invalid_topic_fails_without_tab(self):
         for topic in ("!!!\n", "HEAD\n"):
