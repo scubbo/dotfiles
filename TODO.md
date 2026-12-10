@@ -8,3 +8,5 @@
 - [ ] Verify `homelab-kubeconfig` cleanup against epsilon on an authorized machine without logging credentials. A live run installed working credentials, but remote cleanup failed because SSH batch mode blocked the password prompt; the fix allowing prompts needs a live check.
 - [x] Show the explicit credential-fetch command instead of prompting for a local kubeconfig during setup. Covered by `test-kubernetes-setup.sh`.
 - [x] Make `~/bin` and `~/.local/bin` available in phi's shell PATH. Covered by `test-user-path.sh`.
+- [ ] Install the shared skills in `skills/` for Claude Code. `setup.sh` copies them to `~/.agents/skills`, which fx, opencode, and codex read, but Claude Code reads only `~/.claude/skills`.
+- [ ] Stop agents from choosing the `adversarial-review` and `ad-rev` skills on their own. Only the text of `adversarial-review` says a person must invoke it, and agents see both skills in their skill lists. opencode and Claude Code hide a skill from the model when its header sets `disable-model-invocation: true`; check that fx still loads a skill with that header and that `$ad-rev` still works.

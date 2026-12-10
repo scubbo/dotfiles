@@ -141,9 +141,20 @@ fi
 assert_link "$test_home/.zshrc-local" "$personal_zshrc"
 assert_link "$test_home/.gitconfig-local" "$repo_root/gitconfig-personal"
 assert_link "$test_home/.cursor/commands" "$repo_root/cursor/commands"
-[[ ! -L "$test_home/.agents/skills/issue-tracking" ]] &&
-  cmp -s "$repo_root/skills/issue-tracking/SKILL.md" "$test_home/.agents/skills/issue-tracking/SKILL.md" || {
-  print -u2 -- "Expected the shared skill to be installed inside the home directory"
+for skill_source in "$repo_root"/skills/*/SKILL.md; do
+  skill_name=${skill_source:h:t}
+  grep -Fxq "name: $skill_name" "$skill_source" || {
+    print -u2 -- "Expected the shared skill in skills/$skill_name to be named $skill_name"
+    exit 1
+  }
+  [[ ! -L "$test_home/.agents/skills/$skill_name" ]] &&
+    cmp -s "$skill_source" "$test_home/.agents/skills/$skill_name/SKILL.md" || {
+    print -u2 -- "Expected the shared skill $skill_name to be installed inside the home directory"
+    exit 1
+  }
+done
+grep -Fq '`adversarial-review`' "$repo_root/skills/ad-rev/SKILL.md" || {
+  print -u2 -- "Expected the ad-rev skill to point at the adversarial-review skill"
   exit 1
 }
 grep -Fxq user-reference "$test_home/.agents/skills/issue-tracking/user.md"
