@@ -4,6 +4,9 @@
 
 { config, pkgs, llm-agents, mddog, nixpkgs-bridge, ... }:
 
+let
+  bridgePkgs = nixpkgs-bridge.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+in
 {
   nix.settings = {
     experimental-features = [
@@ -155,7 +158,9 @@
     packages = with pkgs; [
       dropbox
       obsidian
-      nixpkgs-bridge.legacyPackages.${pkgs.stdenv.hostPlatform.system}.protonmail-bridge-gui
+      (bridgePkgs.protonmail-bridge-gui.overrideAttrs (previous: {
+        buildInputs = previous.buildInputs ++ [ bridgePkgs.qt6.qtdeclarative ];
+      }))
       signal-desktop
       thunderbird
       vim-full
