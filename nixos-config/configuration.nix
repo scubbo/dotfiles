@@ -65,7 +65,8 @@
   # Configure keymap in X11
   services.xserver.xkb = {
     layout = "us";
-    variant = "";
+    # Press right-alt to type variant characters
+    variant = "altgr-intl";
   };
 
   # Enable CUPS to print documents.
