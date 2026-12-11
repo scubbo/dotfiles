@@ -5,10 +5,16 @@
 { config, pkgs, llm-agents, mddog, nixpkgs-bridge, ... }:
 
 {
-  nix.settings.experimental-features = [
-    "nix-command"
-    "flakes"
-  ];
+  nix.settings = {
+    experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    extra-substituters = [ "https://rex-rune.cachix.org" ];
+    extra-trusted-public-keys = [
+      "rex-rune.cachix.org-1:a4YAUumUdnqntmKL5x1x7tg5v6JQ7Th2S8oBIZlO71E="
+    ];
+  };
 
   imports =
     [ # Include the results of the hardware scan.
