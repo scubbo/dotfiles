@@ -192,22 +192,22 @@ gh run view <run id> --repo {OWNER}/{NAME} --log-failed          # log of a fail
 5. Was a failing check or a bot comment dismissed, resolved, or rerun until it passed, without a change to the code?
 6. Is a check missing on the head commit that ran on earlier commits or that the repository requires?
 
-Add to the report: for each finding, the name of the bot or check and the commit it refers to; the time you looked; and the checks that were still running then.
+Add to the report: for each finding, the name of the bot or check and the commit it refers to; the time you looked; and the checks that were still running then. Report outstanding human approvals and other administrative gates as merge prerequisites, not code findings or CI failures. Name the required action and who can take it, if known.
 
 ## 4. Collate
 
 Reviewer reports are claims. Before you report:
 
 1. **Verify.** For every `blocker` and `medium` finding, open the file and line in `{CHECKOUT}` and confirm the scenario yourself. Run the reviewer's command again where that is quick. Drop a finding that the code does not support. Label a finding that you could not confirm as unverified.
-2. **Remove duplicates.** Merge findings that describe the same problem. Keep the names of all reviewers that reached it; say when several reached it independently.
+2. **Remove duplicates.** Group findings across reviewers and report each root cause once, even when reviewers cite different symptoms, files, or severities. Keep distinct verified consequences and choose one severity based on their impact. Keep findings separate when they require independent fixes. In the merged entry, credit all reviewers who identified the problem and say when they reached it independently.
 3. **Report** in this order:
    1. One line each: the PR; the head commit reviewed and the merge base; whether the review was full or incremental, and for an incremental review the commit of the last review (`{LAST_REVIEWED_SHA}`) and that the changes before it were not reviewed again; if the PR had a review marker but the review was full, the reason; whether the PR has moved on since; whether every check had finished when the bots and CI reviewer last looked; any focus that was not covered. If this session wrote or changed the PR, say so here, plainly.
-   2. Blockers.
+   2. Code blockers: defects that must be fixed before merge. If none were found, say so even when a merge prerequisite is outstanding.
    3. Medium findings.
    4. Minor findings: at most five, and the count of the rest.
    5. Needs someone who owns code outside this repository: each assumption, the findings that depend on it, and how to confirm it.
    6. Unverified hypotheses worth following up.
-   7. Bots and CI: failed checks, bot claims that are true, and bot claims about an earlier commit.
+   7. Bots and CI: outstanding merge prerequisites (such as a pending code-owner approval), failed checks, bot claims that are true, and bot claims about an earlier commit.
    8. What held up.
 
    For each finding give the file and line, the scenario as what someone does and what happens next, the evidence, the suggested fix, which reviewers found it, and whether you verified it.
