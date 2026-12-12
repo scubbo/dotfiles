@@ -40,7 +40,7 @@ The review is read-only. Neither you nor the reviewers change the PR, its branch
    git merge-base --is-ancestor {LAST_REVIEWED_SHA} {HEAD_SHA}
    ```
    If the command does not exit with code 0, the branch was rebased or replaced after the last review, and the changes since then cannot be told apart from the rest. Do a full review instead, and say so in the report.
-5. The worktree has no installed dependencies. If the repository's convention files give an install command, run it in the worktree now, so that the reviewers can run tests and scripts.
+5. The worktree has no installed dependencies. If the repository's convention files give an install command, run it in the worktree now, so that the reviewers can run tests and scripts. In a monorepo, scope installation to the affected workspaces and their dependencies when the package manager supports it (for example, `pnpm install --frozen-lockfile --filter <workspace>...`) instead of running a full repository install; fall back to a full install only when a scoped install is not supported or is not enough for the checks reviewers need to run. Wait for installation to finish before starting code reviewers, so that reviewers running tests or typechecks do not see a missing or incomplete install.
 6. Write down the values for the prompts:
    - `{REVIEW_BASE}`: the commit that the reviewers compare the head commit with. It is `{MERGE_BASE}` in a full review and `{LAST_REVIEWED_SHA}` in an incremental review.
    - `{SCOPE}`: in a full review, `the whole PR.` In an incremental review, with the values filled in:
@@ -56,12 +56,12 @@ The review is read-only. Neither you nor the reviewers change the PR, its branch
 
 Start one sub-agent for each focus in section 3. Fill in the shared prompt with the values from section 1 and the role and questions of that focus. Give the standing rules as system instructions if your sub-agent tool has a field for them; otherwise put them at the top of the prompt. Give each reviewer only its prompt, not your conversation. Do not add hints about where problems are or are not.
 
-- Start the five code reviewers at the same time, immediately.
-- Start the bots and CI reviewer when no check on `{HEAD_SHA}` is still running (`gh pr checks {NUMBER} --repo {OWNER}/{NAME}` exits with code 8 while a check is pending). If checks are still running when the other five have reported, start it then, and name the unfinished checks in the report.
+- Once the worktree is ready and its dependency installation has finished, start the five code reviewers at the same time.
+- Start the bots and CI reviewer when no automated CI check on `{HEAD_SHA}` is still running. `gh pr checks {NUMBER} --repo {OWNER}/{NAME}` exits with code 8 while any check is pending, including when only a human-approval gate (such as a code-owners check) remains pending after all automated CI checks have finished; inspect the check list and do not wait on human approval gates. If automated checks are still running when the other five have reported, start the bots and CI reviewer then, and name the unfinished checks in the report.
 - Wait for all six reports. If a reviewer fails or leaves out a part of the report format, ask it once more. If that fails too, say in the report that the focus was not covered.
 - Immediately before you report, ask the bots and CI reviewer to look again and report only what changed since its report. Also read `headRefOid` again. If the PR has a newer head commit, do not start over; say in the report that the review covers `{HEAD_SHA}` and that the PR has moved on.
 
-Never tell the user that no check failed while a check on the head commit is still running.
+Never tell the user that no check failed while an automated check on the head commit is still running.
 
 ## 3. Prompts
 
@@ -75,7 +75,7 @@ You are {ROLE}. You review a pull request adversarially: your job is to find the
 Standing rules:
 - Read-only. Do not edit, create, or delete files in the checkout. Do not commit, push, stash, reset, or switch branches. Do not comment on, review, label, or otherwise change the PR or anything else on GitHub. Write scratch files only in a new temporary directory outside the checkout.
 - Report only what the code supports. Give the file and line that show each problem. The PR description, code comments, and bot comments are claims, not evidence.
-- Mark as unverified anything you did not confirm by reading or running the code.
+- Separate behaviour confirmed in repository code from claims that depend on out-of-repo dashboards, external routes or URLs, or live CLI or client behaviour (such as how stock `gh` or `git-lfs` renders errors). Mark anything you did not confirm by reading code or running the tool as unverified, and list external dependencies under assumptions rather than presenting them as confirmed defects.
 - Stay in your focus. If you see a serious problem outside it, mention it in one line.
 - Be concise. Do not praise and do not summarise the change.
 
@@ -98,8 +98,8 @@ Read the changed code and the code around it (callers, tests, sibling files), no
 {QUESTIONS}
 
 ## Report format
-1. **Findings**, most severe first. Severity is `blocker` (must be fixed before merge), `medium` (a real problem that should be fixed), or `minor` (optional). For each finding give: the severity; the file and line; a concrete scenario, as what someone does and what happens next; the evidence (the code you read, or the command you ran and its output); a suggested fix.
-2. **Assumptions about code outside this repository.** For each: what you assumed, which findings depend on it, and how to confirm it (which repository, file, or team).
+1. **Findings**, most severe first. Severity is `blocker` (must be fixed before merge), `medium` (a real problem that should be fixed), or `minor` (optional). For each finding give: the severity; the file and line; a concrete scenario, as what someone does and what happens next; the evidence (the code you read, or the command you ran and its output), separating behaviour confirmed in repository code from any assumption about external systems or clients; a suggested fix.
+2. **Assumptions about code or behaviour outside this repository.** Include assumptions about other repositories, out-of-repo dashboards, external frontend routes or URLs, and live CLI or client behaviour (such as stock `gh` or `git-lfs` error rendering) that you did not verify by reading code or running the tool. For each: what you assumed, which findings depend on it, and how to confirm it (which repository, file, tool, or team).
 3. **Unverified hypotheses**, each with how to confirm it.
 4. **What held up.** For each question above with no finding, one line that says so and what you checked.
 5. **Verdict**, in one paragraph.
@@ -198,19 +198,19 @@ Add to the report: for each finding, the name of the bot or check and the commit
 
 Reviewer reports are claims. Before you report:
 
-1. **Verify.** For every `blocker` and `medium` finding, open the file and line in `{CHECKOUT}` and confirm the scenario yourself. Run the reviewer's command again where that is quick. Drop a finding that the code does not support. Label a finding that you could not confirm as unverified.
+1. **Verify.** For every `blocker` and `medium` finding, open the file and line in `{CHECKOUT}` and confirm the scenario yourself. Run the reviewer's command again where that is quick. Drop a finding that the code does not support. Label a finding that you could not confirm as unverified. Separate behaviour confirmed in repository code from claims that depend on out-of-repo dashboards, external routes or URLs, or unverified live CLI or client behaviour (such as stock `gh` or `git-lfs` error rendering): do not report a claim as a confirmed defect when its impact depends on unverified external behaviour; state the confirmed in-repo behaviour separately and list the external dependency under external assumptions in the report below (or move the claim to unverified hypotheses).
 2. **Remove duplicates.** Group findings across reviewers and report each root cause once, even when reviewers cite different symptoms, files, or severities. Keep distinct verified consequences and choose one severity based on their impact. Keep findings separate when they require independent fixes. In the merged entry, credit all reviewers who identified the problem and say when they reached it independently.
 3. **Report** in this order:
-   1. One line each: the PR; the head commit reviewed and the merge base; whether the review was full or incremental, and for an incremental review the commit of the last review (`{LAST_REVIEWED_SHA}`) and that the changes before it were not reviewed again; if the PR had a review marker but the review was full, the reason; whether the PR has moved on since; whether every check had finished when the bots and CI reviewer last looked; any focus that was not covered. If this session wrote or changed the PR, say so here, plainly.
+   1. One line each: the PR; the head commit reviewed and the merge base; whether the review was full or incremental, and for an incremental review the commit of the last review (`{LAST_REVIEWED_SHA}`) and that the changes before it were not reviewed again; if the PR had a review marker but the review was full, the reason; whether the PR has moved on since; whether every automated check had finished when the bots and CI reviewer last looked; any focus that was not covered. If this session wrote or changed the PR, say so here, plainly.
    2. Code blockers: defects that must be fixed before merge. If none were found, say so even when a merge prerequisite is outstanding.
    3. Medium findings.
    4. Minor findings: at most five, and the count of the rest.
-   5. Needs someone who owns code outside this repository: each assumption, the findings that depend on it, and how to confirm it.
+   5. External assumptions to confirm outside this repository: each assumption about out-of-repo code, dashboards, external routes or URLs, or live CLI or client behaviour, the findings that depend on it, and how to confirm it.
    6. Unverified hypotheses worth following up.
    7. Bots and CI: outstanding merge prerequisites (such as a pending code-owner approval), failed checks, bot claims that are true, and bot claims about an earlier commit.
    8. What held up.
 
-   For each finding give the file and line, the scenario as what someone does and what happens next, the evidence, the suggested fix, which reviewers found it, and whether you verified it.
+   For each finding give the file and line, the scenario as what someone does and what happens next, the evidence (separating behaviour confirmed in repository code from any assumption about external systems or clients), the suggested fix, which reviewers found it, and whether you verified it.
 4. Remove the worktree: `git worktree remove {CHECKOUT}`. Add `--force` if the install in section 1 left untracked files in it.
 
 ## 5. Record the reviewed commit
@@ -238,3 +238,5 @@ body="$(gh pr view {NUMBER} --repo {OWNER}/{NAME} --json body --jq .body)" && {
 ## 6. Advise on this skill
 
 End by telling the user how to change this skill to get a better result next time. Base it on this run: what you had to decide that this file did not tell you, which questions found nothing or found the same thing twice, which findings came from outside every focus, and which instructions did not fit this PR.
+
+When you have concrete improvements to propose, offer by default to start a new Rex tab running an `fx` session in a fresh worktree of `scubbo/dotfiles` to create a PR for that skill feedback. Always ask the user first and wait for explicit confirmation before creating a worktree, opening a Rex tab, or starting `fx`; never assume agreement or open the tab automatically.
