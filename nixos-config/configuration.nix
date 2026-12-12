@@ -13,8 +13,12 @@ in
       "nix-command"
       "flakes"
     ];
-    extra-substituters = [ "https://rex-rune.cachix.org" ];
+    extra-substituters = [
+      "https://cache.numtide.com"
+      "https://rex-rune.cachix.org"
+    ];
     extra-trusted-public-keys = [
+      "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
       "rex-rune.cachix.org-1:a4YAUumUdnqntmKL5x1x7tg5v6JQ7Th2S8oBIZlO71E="
     ];
   };
