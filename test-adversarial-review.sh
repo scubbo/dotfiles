@@ -64,6 +64,31 @@ skill_command() {
     sed -e 's/{NUMBER}/7/g' -e 's/{OWNER}/octo/g' -e 's/{NAME}/demo/g' -e "s/{HEAD_SHA}/$2/g"
 }
 
+skill_section() {
+  awk -v heading="## $1" '
+    $0 == heading { in_section = 1; found = 1; next }
+    in_section && /^## [0-9]+\. / { exit }
+    in_section { print }
+    END { exit !found }
+  ' "$skill_file"
+}
+
+assert_section_contains() {
+  local section_text=$1
+  local needle=$2
+  local message=$3
+  grep -Fq -- "$needle" <<<"$section_text" || fail "$message"
+}
+
+assert_section_not_contains() {
+  local section_text=$1
+  local needle=$2
+  local message=$3
+  if grep -Fq -- "$needle" <<<"$section_text"; then
+    fail "$message"
+  fi
+}
+
 marker_line() {
   print -r -- "<!-- adversarial-review: reviewed-at $1 -->"
 }
@@ -129,5 +154,58 @@ for command_shell in zsh bash; do
   cmp -s "$TEST_PR_BODY" "$expected_body" ||
     fail "$command_shell: expected the description to be left alone when it cannot be read"
 done
+
+prepare_section=$(skill_section '1. Prepare') ||
+  fail 'Expected section 1. Prepare in the skill'
+assert_section_contains "$prepare_section" '--filter <workspace>...' \
+  'Expected section 1 to tell the lead to scope monorepo dependency installation'
+assert_section_contains "$prepare_section" 'fall back to a full install' \
+  'Expected section 1 to allow falling back to a full install only when scoped install is not supported or enough'
+assert_section_contains "$prepare_section" 'Wait for installation to finish before starting code reviewers' \
+  'Expected section 1 to require dependency installation to finish before code reviewers start'
+
+start_section=$(skill_section '2. Start the reviewers') ||
+  fail 'Expected section 2. Start the reviewers in the skill'
+assert_section_not_contains "$start_section" 'Start the five code reviewers at the same time, immediately.' \
+  'Expected section 2 not to tell the lead to start code reviewers before dependency installation finishes'
+assert_section_contains "$start_section" 'dependency installation has finished' \
+  'Expected section 2 to wait for dependency installation before starting code reviewers'
+assert_section_contains "$start_section" 'code-owners' \
+  'Expected section 2 to note that gh pr checks exit code 8 can come from a pending human-approval check'
+assert_section_contains "$start_section" 'do not wait on human approval gates' \
+  'Expected section 2 to let the bots and CI reviewer start without waiting on human approval gates'
+
+prompts_section=$(skill_section '3. Prompts') ||
+  fail 'Expected section 3. Prompts in the skill'
+assert_section_contains "$prompts_section" 'behaviour confirmed in repository code' \
+  'Expected section 3 to separate behaviour confirmed in repository code from external claims'
+assert_section_contains "$prompts_section" 'out-of-repo dashboards' \
+  'Expected section 3 to call out out-of-repo dashboards and routes as external assumptions'
+assert_section_contains "$prompts_section" 'git-lfs' \
+  'Expected section 3 to call out live CLI and client behaviour as external assumptions'
+
+collate_section=$(skill_section '4. Collate') ||
+  fail 'Expected section 4. Collate in the skill'
+assert_section_contains "$collate_section" 'behaviour confirmed in repository code' \
+  'Expected section 4 to separate behaviour confirmed in repository code from external claims'
+assert_section_contains "$collate_section" 'out-of-repo dashboards' \
+  'Expected section 4 to separate out-of-repo dashboard and route claims during collation'
+assert_section_contains "$collate_section" 'live CLI or client behaviour' \
+  'Expected section 4 to separate live CLI or client behaviour claims during collation'
+assert_section_contains "$collate_section" 'do not report a claim as a confirmed defect' \
+  'Expected section 4 not to report unverified external claims as confirmed code defects'
+
+advise_section=$(skill_section '6. Advise on this skill') ||
+  fail 'Expected section 6. Advise on this skill in the skill'
+assert_section_contains "$advise_section" 'Rex tab' \
+  'Expected section 6 to offer to open a new Rex tab for skill feedback'
+assert_section_contains "$advise_section" '`fx`' \
+  'Expected section 6 to offer an fx session for skill feedback'
+assert_section_contains "$advise_section" 'fresh worktree of `scubbo/dotfiles`' \
+  'Expected section 6 to specify a fresh worktree of scubbo/dotfiles'
+assert_section_contains "$advise_section" 'wait for explicit confirmation' \
+  'Expected section 6 to require explicit user confirmation first'
+assert_section_contains "$advise_section" 'open the tab automatically' \
+  'Expected section 6 to forbid opening the Rex tab automatically'
 
 print -- 'Adversarial review tests passed.'
