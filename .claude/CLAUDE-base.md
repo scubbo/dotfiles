@@ -102,6 +102,7 @@ Only pause to ask for confirmation when:
 - When starting work without a clear branch for the current task, YOU MUST create a WIP branch.
 - YOU MUST TRACK All non-trivial changes in git.
 - YOU MUST commit frequently throughout the development process, even if your high-level tasks are not yet done. Commit notes only when Jack requests it or repository guidance requires it.
+- When implementing a requested code change in any repository, push the feature branch and open a draft PR once validation passes, without asking for additional confirmation. Never push directly to the default branch, force-push, or mark a PR ready for review without explicit approval from Jack.
 - NEVER SKIP, EVADE OR DISABLE A PRE-COMMIT HOOK
 - NEVER use `git add -A` unless you've just done a `git status` - Don't add random test files to the repo.
 - Avoid using `$()` command substitution when writing `git commit` messages, as this forces a prompt for permission.
