@@ -164,6 +164,13 @@ assert_section_contains "$prepare_section" 'fall back to a full install' \
 assert_section_contains "$prepare_section" 'Wait for installation to finish before starting code reviewers' \
   'Expected section 1 to require dependency installation to finish before code reviewers start'
 
+assert_section_contains "$prepare_section" 'baseRefOid' \
+  'Expected a stack review to record the base commit before branches can move'
+assert_section_contains "$prepare_section" 'skip only that PR' \
+  'Expected an unchanged PR not to stop the rest of a stack review'
+assert_section_contains "$prepare_section" 'git merge-base --is-ancestor {LOWER_HEAD} {UPPER_HEAD}' \
+  'Expected the lead to establish that adjacent PR heads belong to one history'
+
 start_section=$(skill_section '2. Start the reviewers') ||
   fail 'Expected section 2. Start the reviewers in the skill'
 assert_section_not_contains "$start_section" 'Start the five code reviewers at the same time, immediately.' \
@@ -194,6 +201,15 @@ assert_section_contains "$collate_section" 'live CLI or client behaviour' \
   'Expected section 4 to separate live CLI or client behaviour claims during collation'
 assert_section_contains "$collate_section" 'do not report a claim as a confirmed defect' \
   'Expected section 4 not to report unverified external claims as confirmed code defects'
+
+assert_section_contains "$collate_section" 'git diff {BOTTOM_MERGE_BASE} {TOP_HEAD}' \
+  'Expected the combined review to include the bottom PR, not just the top PR diff'
+assert_section_contains "$collate_section" 'interactions between PRs' \
+  'Expected the lead to look for problems that no individual PR reveals'
+assert_section_contains "$collate_section" 'fixed later in the stack' \
+  'Expected the report to distinguish later fixes from defects that remain at the top'
+assert_section_contains "$collate_section" 'incomplete' \
+  'Expected the report to disclose gaps when the heads do not form a stack'
 
 advise_section=$(skill_section '6. Advise on this skill') ||
   fail 'Expected section 6. Advise on this skill in the skill'

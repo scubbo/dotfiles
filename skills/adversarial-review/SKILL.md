@@ -15,9 +15,15 @@ The review is read-only. Neither you nor the reviewers change the PR, its branch
 
 ## 1. Prepare
 
+If the user requests a stack review, list the requested PRs from bottom to top. Each higher PR targets the branch below it. Do not expand a single-PR request to the whole stack.
+
+- Before starting reviewers, run step 1 for every PR. Record each PR number, base and head branch names, and both commit SHAs. Fetch the recorded commits, including those of unchanged PRs.
+- For each adjacent pair, run `git merge-base --is-ancestor {LOWER_HEAD} {UPPER_HEAD}`. A matching branch name alone does not prove that the upper PR contains the lower commit.
+- Apply sections 1–3 independently. If step 2 says to stop, skip only that PR. Keep its commit as context for the combined review in section 4. Apply section 5 only to individually reviewed PRs.
+
 1. Read the PR:
    ```
-   gh pr view {NUMBER} --repo {OWNER}/{NAME} --json url,title,body,author,state,baseRefName,headRefOid,files
+   gh pr view {NUMBER} --repo {OWNER}/{NAME} --json url,title,body,author,state,baseRefName,baseRefOid,headRefName,headRefOid,files
    ```
    The head commit (`{HEAD_SHA}`) is `headRefOid`. The base branch (`{BASE}`) is `baseRefName`.
 2. Find the commit of the last review. Section 5 records it in the PR description as a review marker, an HTML comment that GitHub does not show:
@@ -199,8 +205,14 @@ Add to the report: for each finding, the name of the bot or check and the commit
 Reviewer reports are claims. Before you report:
 
 1. **Verify.** For every `blocker` and `medium` finding, open the file and line in `{CHECKOUT}` and confirm the scenario yourself. Run the reviewer's command again where that is quick. Drop a finding that the code does not support. Label a finding that you could not confirm as unverified. Separate behaviour confirmed in repository code from claims that depend on out-of-repo dashboards, external routes or URLs, or unverified live CLI or client behaviour (such as stock `gh` or `git-lfs` error rendering): do not report a claim as a confirmed defect when its impact depends on unverified external behaviour; state the confirmed in-repo behaviour separately and list the external dependency under external assumptions in the report below (or move the claim to unverified hypotheses).
-2. **Remove duplicates.** Group findings across reviewers and report each root cause once, even when reviewers cite different symptoms, files, or severities. Keep distinct verified consequences and choose one severity based on their impact. Keep findings separate when they require independent fixes. In the merged entry, credit all reviewers who identified the problem and say when they reached it independently.
-3. **Report** in this order:
+2. **Review the combined stack.** For a stack request, do this once after verifying the individual reports and before removing any worktrees:
+   - If a link is missing or an ancestry test fails, report the combined review as incomplete. Name the gap and review only connected ranges. Do not merge or rebase branches to fill a gap.
+   - For each range, run `git merge-base {BOTTOM_BASE} {BOTTOM_HEAD}` on the bottom PR's recorded base and head commits. Use the result (`{BOTTOM_MERGE_BASE}`) and the top PR's recorded head (`{TOP_HEAD}`) for `git diff {BOTTOM_MERGE_BASE} {TOP_HEAD}`. If the top PR has no worktree, read its files with `git show {TOP_HEAD}:<path>`.
+   - Look for interactions between PRs that individual reviews missed. Trace changed callers and callees together. Run focused tests at the recorded top commit where possible.
+   - Revisit each finding, including bot claims, at the top commit. If a defect is fixed later in the stack, cite the introducing PR, the fixing PR and the evidence. Do not count it as a remaining defect. Report any risk from merging the earlier PR alone and any outstanding merge prerequisite separately.
+   - Before reporting, compare every base and head with the recorded commits, including skipped PRs. If either moved, name the affected range and limit conclusions to the recorded commits. Give one report with the exact ranges reviewed.
+3. **Remove duplicates.** Group findings across reviewers and PRs and report each root cause once, even when reviewers cite different symptoms, files, or severities. Keep distinct verified consequences and choose one severity based on their impact. Keep findings separate when they require independent fixes. In the merged entry, credit all reviewers who identified the problem and say when they reached it independently.
+4. **Report** in this order:
    1. One line each: the PR; the head commit reviewed and the merge base; whether the review was full or incremental, and for an incremental review the commit of the last review (`{LAST_REVIEWED_SHA}`) and that the changes before it were not reviewed again; if the PR had a review marker but the review was full, the reason; whether the PR has moved on since; whether every automated check had finished when the bots and CI reviewer last looked; any focus that was not covered. If this session wrote or changed the PR, say so here, plainly.
    2. Code blockers: defects that must be fixed before merge. If none were found, say so even when a merge prerequisite is outstanding.
    3. Medium findings.
@@ -211,7 +223,7 @@ Reviewer reports are claims. Before you report:
    8. What held up.
 
    For each finding give the file and line, the scenario as what someone does and what happens next, the evidence (separating behaviour confirmed in repository code from any assumption about external systems or clients), the suggested fix, which reviewers found it, and whether you verified it.
-4. Remove the worktree: `git worktree remove {CHECKOUT}`. Add `--force` if the install in section 1 left untracked files in it.
+5. Remove each review worktree: `git worktree remove {CHECKOUT}`. Add `--force` if the install in section 1 left untracked files in it.
 
 ## 5. Record the reviewed commit
 
