@@ -13,7 +13,8 @@ permission to select the created tab in the app that opened the popup.
 
 Press `Alt+Z`, then `C` to enter a topic. The helper creates or reuses a worktree,
 opens a tab, and selects it. If the source terminal is outside a Git repository,
-the popup first asks for the repository path.
+the popup first asks for the repository path. In an empty repository, the topic
+branch starts without a commit or a remote; its first commit belongs to that branch.
 
 Press `Alt+Z`, then `F` in a pane that runs fx to fork its conversation. The
 action copies the conversation and opens the copy in a pane on the right, in
