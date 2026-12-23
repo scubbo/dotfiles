@@ -102,6 +102,10 @@ if [ -e "$dir" ] || [ -L "$dir" ]; then
     [ "$existing_root" = "$(cd "$dir" && pwd -P)" ] &&
     [ "$existing_branch" = "$branch" ] ||
     die "Worktree path belongs to another checkout or branch ($dir)."
+elif ! git -C "$repo" rev-parse --verify --quiet HEAD >/dev/null &&
+     [ -z "$(git -C "$repo" for-each-ref --count=1 --format='%(refname)')" ]; then
+  run create-worktree git -C "$repo" worktree add --orphan -b "$branch" "$dir" ||
+    die "git worktree add failed."
 else
   default_branch=$(git -C "$repo" symbolic-ref --quiet --short refs/remotes/origin/HEAD) ||
     die "Could not determine origin's default branch."

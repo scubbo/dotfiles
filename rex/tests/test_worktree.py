@@ -76,6 +76,19 @@ class WorktreeTests(unittest.TestCase):
                                             "--focus", "--json"]])
         self.assertIn("result=success", self.log.read_text())
 
+    def test_empty_repo_opens_topic_for_first_commit(self):
+        repo = self.root / "empty"
+        self.git("init", "--initial-branch=main", str(repo))
+        (repo / "draft").write_text("parent work\n")
+        self.git("add", "draft", cwd=repo)
+        self.run_helper("initial implementation\n", cwd=repo)
+        worktree = self.wt_root / repo.name / "initial-implementation"
+        self.assertEqual(self.git("branch", "--show-current", cwd=worktree), worktree.name)
+        self.assertEqual(self.git("status", "--porcelain", cwd=worktree), "")
+        self.assertEqual(self.git("for-each-ref", cwd=repo), "")
+        self.assertEqual(self.git("status", "--porcelain", cwd=repo), "A  draft")
+        self.assertIn(str(worktree), self.tab_calls()[0])
+
     def test_fetches_latest_default_without_changing_dirty_parent(self):
         seed = self.root / "seed"
         self.git("clone", str(self.remote), str(seed))
