@@ -185,6 +185,7 @@ in
     git
     gnomeExtensions.appindicator
     gnomeExtensions.xremap
+    jq
     kitty
     kubectl
     llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.opencode2
