@@ -50,8 +50,8 @@ in
     options = [ "nofail" "_netdev" "x-systemd.automount" ];
   };
 
-  # Set your time zone.
-  time.timeZone = "America/Los_Angeles";
+  # GNOME sets the system time zone from Location Services.
+  time.timeZone = null;
 
   # Select internationalisation properties.
   i18n.defaultLocale = "en_GB.UTF-8";
