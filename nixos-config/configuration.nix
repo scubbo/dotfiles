@@ -162,6 +162,7 @@ in
         buildInputs = previous.buildInputs ++ [ bridgePkgs.qt6.qtdeclarative ];
       }))
       signal-desktop
+      bridgePkgs.t3code
       thunderbird
       vim-full
     ];
